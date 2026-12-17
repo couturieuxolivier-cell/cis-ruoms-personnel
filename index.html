@@ -324,7 +324,7 @@ body.dark .compliance-bar-bg,body.dark .dash-bar-wrap{background:#3a3a42}
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2c0 6-8 8-8 14a8 8 0 0 0 16 0C20 10 12 8 12 2z"/></svg>
   <h1>CIS Ruoms — Gestion du Personnel</h1>
   <span class="hbadge">SDIS 07</span>
-  <span class="hbadge" style="opacity:.7" title="Version de l'application">v3.3</span>
+  <span class="hbadge" style="opacity:.7" title="Version de l'application">v3.4</span>
   <span class="hbadge notif-btn" id="notifBell" onclick="toggleNotifRequest()" title="Notifications navigateur">
     🔔 <span id="notifCount">0</span>
   </span>
@@ -402,6 +402,7 @@ body.dark .compliance-bar-bg,body.dark .dash-bar-wrap{background:#3a3a42}
       <button class="btn" onclick="exportCSV()">📤 CSV</button>
       <button class="btn" onclick="printRepertoire()">📞 Répertoire</button>
       <button class="btn" onclick="document.getElementById('csvImportInput').click()">📥 Importer CSV</button>
+      <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="onPhotoPicked(this)">
       <input type="file" id="csvImportInput" accept=".csv" style="display:none" onchange="importCSV(this)">
       <button class="btn" onclick="window.print()">🖨 Imprimer</button>
     </div>
@@ -650,6 +651,74 @@ function age(naiss){if(!naiss)return null;const p=naiss.split('/');if(p.length!=
 function anciennete(e){if(!e)return null;const p=e.split('/');if(p.length!==3)return null;const d=new Date(+p[2],+p[1]-1,+p[0]);return Math.floor((TODAY-d)/31557600000);}
 function parseMyDate(s){if(!s||!s.trim())return null;const p=s.trim().split('/');if(p.length===3)return new Date(+p[2],+p[1]-1,+p[0]).toISOString().split('T')[0];return null;}
 function avatarColor(nom){const colors=['#1a5fa8','#0a5a35','#7a4500','#8a2020','#3a2a9a','#1a7a3a','#854f0b'];const h=(nom||'').split('').reduce((a,c)=>a+c.charCodeAt(0),0);return colors[h%colors.length];}
+// ── PHOTOS AGENTS (1 bin JSONBin par photo + cache local) ─────
+var PHOTO_CACHE={};
+try{PHOTO_CACHE=JSON.parse(localStorage.getItem('cis_ruoms_photos_cache')||'{}');}catch(e){PHOTO_CACHE={};}
+function savePhotoCache(){
+  try{
+    const used={};DATA.forEach(a=>{if(a.photoBin&&PHOTO_CACHE[a.photoBin])used[a.photoBin]=PHOTO_CACHE[a.photoBin];});
+    PHOTO_CACHE=used;localStorage.setItem('cis_ruoms_photos_cache',JSON.stringify(PHOTO_CACHE));
+  }catch(e){console.warn('Cache photos plein',e);}
+}
+function photoOf(a){return a&&a.photoBin?PHOTO_CACHE[a.photoBin]||null:null;}
+function avBg(a){const p=photoOf(a);return p?'background-image:url('+p+');background-size:cover;background-position:center;color:transparent!important;':'';}
+async function loadPhotos(){
+  const todo=DATA.filter(a=>a.photoBin&&!PHOTO_CACHE[a.photoBin]);
+  if(!todo.length)return;
+  await Promise.all(todo.map(async a=>{
+    try{
+      const r=await fetch('https://api.jsonbin.io/v3/b/'+a.photoBin+'/latest',{mode:'cors',headers:{'X-Master-Key':JSONBIN_API_KEY,'X-Bin-Meta':'false'}});
+      if(!r.ok)return;const j=await r.json();
+      const img=j.img||(j.record&&j.record.img);
+      if(img)PHOTO_CACHE[a.photoBin]=img;
+    }catch(e){}
+  }));
+  savePhotoCache();refreshPhotoViews();
+}
+function refreshPhotoViews(){
+  ['renderAlerts','renderRappels','renderQualifHolders'].forEach(f=>{try{if(typeof window[f]==='function')window[f]();}catch(e){}});
+}
+function resizeImage(file,size){
+  return new Promise((res,rej)=>{
+    const url=URL.createObjectURL(file);const img=new Image();
+    img.onload=()=>{
+      const c=document.createElement('canvas');c.width=c.height=size;const ctx=c.getContext('2d');
+      const s=Math.min(img.naturalWidth,img.naturalHeight);
+      // recadrage carré centré, légèrement vers le haut (visage)
+      const sx=(img.naturalWidth-s)/2,sy=Math.max(0,(img.naturalHeight-s)*0.3);
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);
+      ctx.drawImage(img,sx,sy,s,s,0,0,size,size);
+      URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.8));
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('Image illisible'));};
+    img.src=url;
+  });
+}
+var PHOTO_TARGET=null;
+function pickPhoto(i){PHOTO_TARGET=i;const inp=document.getElementById('photoInput');inp.value='';inp.click();}
+async function onPhotoPicked(input){
+  const f=input.files&&input.files[0];if(!f||PHOTO_TARGET===null)return;
+  const a=DATA[PHOTO_TARGET],idx=PHOTO_TARGET;
+  try{
+    showToast('📷 Envoi de la photo…');
+    const img=await resizeImage(f,200);
+    const r=await fetch('https://api.jsonbin.io/v3/b',{method:'POST',mode:'cors',headers:{'Content-Type':'application/json','X-Master-Key':JSONBIN_API_KEY,'X-Bin-Name':'Photo-'+(a.nom+'-'+a.prenom).substring(0,40),'X-Bin-Private':'true'},body:JSON.stringify({img:img})});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json();const old=a.photoBin;
+    a.photoBin=j.metadata.id;PHOTO_CACHE[a.photoBin]=img;
+    if(old)deletePhotoBin(old);
+    savePhotoCache();markDirtyAgent(a);addLog('Photo ajoutée : '+a.nom+' '+a.prenom);
+    await cloudSave();showToast('✓ Photo enregistrée','ok');openAgent(idx);refreshPhotoViews();
+  }catch(e){console.error(e);showToast('⚠ Échec envoi photo : '+e.message,'err');}
+}
+function deletePhotoBin(id){fetch('https://api.jsonbin.io/v3/b/'+id,{method:'DELETE',mode:'cors',headers:{'X-Master-Key':JSONBIN_API_KEY}}).catch(()=>{});}
+async function removePhoto(i){
+  const a=DATA[i];if(!a.photoBin)return;
+  if(!confirm('Supprimer la photo de '+a.nom+' '+a.prenom+' ?'))return;
+  deletePhotoBin(a.photoBin);delete PHOTO_CACHE[a.photoBin];a.photoBin=null;
+  savePhotoCache();markDirtyAgent(a);addLog('Photo supprimée : '+a.nom+' '+a.prenom);
+  await cloudSave();openAgent(i);refreshPhotoViews();
+}
 
 // ── Statut d'une qualification d'un agent ────────────────────
 function qualifStatus(agentQual, catalogItem){
@@ -949,7 +1018,7 @@ function renderAlerts(){
   if(badge){badge.textContent=rows.length;badge.style.display=rows.length?'':'none';}
   al.innerHTML='<p style="color:#888;font-size:12px;margin-bottom:12px">'+rows.length+' agent(s) avec au moins une alerte.</p>'+
   rows.map(({a,i,iss})=>'<div class="alert-row '+(iss.some(x=>x.cls==='red')?'high':'med')+'" onclick="openAgent('+i+')">'+
-    '<div style="width:36px;height:36px;border-radius:50%;background:'+avatarColor(a.nom)+';display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;flex-shrink:0">'+inits(a)+'</div>'+
+    '<div style="width:36px;height:36px;border-radius:50%;background:'+avatarColor(a.nom)+';'+avBg(a)+'display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;flex-shrink:0">'+inits(a)+'</div>'+
     '<div style="flex:1"><div class="alert-name">'+a.nom+' '+a.prenom+' <span class="pill p-grade">'+a.grade+'</span> '+tPill(getTeam(a))+'</div>'+
     '<div class="alert-issues">'+iss.map(x=>'<span class="pill '+(x.cls==='red'?'p-danger':'p-warn')+'">'+x.txt+'</span>').join('')+'</div></div>'+
     (a.email?'<div onclick="event.stopPropagation()"><a href="'+generateReminderEmail(a,'alerte')+'" class="btn btn-sm btn-email" style="text-decoration:none">📧 Rappel</a></div>':'')+'</div>').join('');
@@ -992,7 +1061,7 @@ function renderRappels(){
       else if(days<=7)countdownTxt='<span class="orange">J-'+days+'</span>';
       else countdownTxt='<span style="color:#1a5fa8">J-'+days+'</span>';
       html+='<div class="rappel-card '+sec.cls+'">'+
-        '<div class="rappel-avatar" style="background:'+color+'">'+inits(a)+'</div>'+
+        '<div class="rappel-avatar" style="background:'+color+';'+avBg(a)+'">'+inits(a)+'</div>'+
         '<div class="rappel-info">'+
           '<div class="rappel-name">'+a.nom+' '+a.prenom+' <span class="pill p-grade" style="font-size:9px">'+a.grade+'</span> '+tPill(getTeam(a))+'</div>'+
           '<div class="rappel-detail">'+d.type+' — Échéance : <strong>'+fmt(d.nextDate)+'</strong>'+(a.tel?' · 📞 '+a.tel:'')+'</div>'+
@@ -1034,7 +1103,7 @@ function renderRappels(){
     html+='<div class="rappel-section"><div class="rappel-section-hdr"><div class="rappel-section-title">🎉 Anniversaires & engagements ce mois-ci</div><span class="rappel-section-count">'+annivs.length+'</span></div>';
     annivs.forEach(({a,i,label})=>{
       html+='<div class="rappel-card future" style="border-left-color:#3a2a9a">'+
-        '<div class="rappel-avatar" style="background:'+avatarColor(a.nom)+'">'+inits(a)+'</div>'+
+        '<div class="rappel-avatar" style="background:'+avatarColor(a.nom)+';'+avBg(a)+'">'+inits(a)+'</div>'+
         '<div class="rappel-info"><div class="rappel-name">'+a.nom+' '+a.prenom+'</div>'+
         '<div class="rappel-detail">'+label+'</div></div>'+
         '<div class="rappel-actions"><button class="btn btn-sm" onclick="openAgent('+i+')">👁</button></div></div>';
@@ -1396,7 +1465,9 @@ function openAgent(i){
       '<div class="fc-status" style="color:'+(cls==='red'?'#cc3300':cls==='orange'?'#e07000':'#1a7a3a')+'">'+status+'</div></div>';
   }
   let html='<div class="drawer-hdr"><h2>'+a.nom+' '+a.prenom+'</h2><button class="x-btn" onclick="closeOverlay()">×</button></div>';
-  html+='<div class="identity"><div class="big-avatar" style="background:'+color+'">'+inits(a)+'</div>';
+  html+='<div class="identity"><div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex-shrink:0"><div class="big-avatar" style="background:'+color+';'+avBg(a)+(photoOf(a)?'width:72px;height:72px;':'')+'">'+inits(a)+'</div>'+
+    '<button class="btn btn-sm" style="font-size:10px;padding:2px 6px" onclick="pickPhoto('+i+')">📷 '+(a.photoBin?'Changer':'Photo')+'</button>'+
+    (a.photoBin?'<button class="btn btn-sm" style="font-size:10px;padding:2px 6px" onclick="removePhoto('+i+')">🗑 Retirer</button>':'')+'</div>';
   html+='<div><div style="font-size:17px;font-weight:700">'+a.nom+' '+a.prenom+'</div>';
   html+='<div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap"><span class="pill p-grade">'+a.grade+'</span>'+stPill(a.statut)+tPill(t)+dispoPill(a.dispo)+(a.aptitude?aptCell(a.aptitude):'')+'</div>';
   if(alts.length)html+='<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">'+alts.map(x=>'<span class="pill '+(x.cls==='red'?'p-danger':'p-warn')+'">'+x.txt+'</span>').join('')+'</div>';
@@ -1828,6 +1899,7 @@ async function cloudLoad(){
   populateQualifFilter();
   updateStats();
   renderTable();
+  loadPhotos();
   renderBadges();
   checkTomorrowBanner();
   updateNotifStatus();
@@ -2296,7 +2368,7 @@ function renderQualifHolders(){
         const st=qualifStatus(a.qualifications[code],item);
         const stColor=st.cls==='danger'?'#cc3300':st.cls==='warn'?'#e07000':'#1a7a3a';
         return '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #f5f5f0;cursor:pointer" onclick="openAgent('+DATA.indexOf(a)+')">'+
-          '<div style="width:28px;height:28px;border-radius:50%;background:'+avatarColor(a.nom)+';color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">'+inits(a)+'</div>'+
+          '<div style="width:28px;height:28px;border-radius:50%;background:'+avatarColor(a.nom)+';'+avBg(a)+'color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700">'+inits(a)+'</div>'+
           '<span style="flex:1;font-size:12px;font-weight:600">'+a.nom+' '+a.prenom+'</span>'+
           '<span style="font-size:11px;color:'+stColor+';font-weight:600">'+st.txt+(st.date&&item.validite?' ('+fmt(st.date)+')':'')+'</span></div>';
       }).join(''):'<p style="font-size:12px;color:#aaa">Aucun titulaire</p>')+
@@ -2401,7 +2473,7 @@ function printTrombinoscope(){
     '<h2 style="color:'+thColors[t]+';font-size:14px;border-bottom:2px solid '+thColors[t]+';padding-bottom:4px;margin-bottom:10px">'+thNames[t]+' ('+members.length+')</h2>'+
     '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px">'+
     members.map(m=>'<div style="text-align:center;padding:8px 4px;border:1px solid #eee;border-radius:8px">'+
-      '<div style="width:44px;height:44px;border-radius:50%;background:'+avatarColor(m.nom)+';color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin:0 auto 6px">'+inits(m)+'</div>'+
+      '<div style="width:'+(photoOf(m)?'70px;height:70px':'44px;height:44px')+';border-radius:50%;background:'+avatarColor(m.nom)+';'+avBg(m)+'-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin:0 auto 6px">'+inits(m)+'</div>'+
       '<div style="font-weight:700;font-size:11px">'+m.nom+'</div>'+
       '<div style="font-size:10px;color:#666">'+m.prenom+'</div>'+
       '<div style="font-size:9px;color:#999;margin-top:2px">'+m.grade+'</div>'+
@@ -2413,7 +2485,7 @@ function printTrombinoscope(){
   '<h1 style="margin:0;font-size:18px">👥 Trombinoscope — CIS Ruoms</h1>'+
   '<div style="font-size:11px;color:#888;text-align:right">SDIS 07<br>Édité le '+TODAY.toLocaleDateString('fr-FR')+'</div></div>'+
   body+
-  '<script>window.onload=()=>window.print();<\/script></body></html>');
+  '<script>window.onload=()=>setTimeout(()=>window.print(),300);<\/script></body></html>');
   w.document.close();
 }
 
@@ -2683,7 +2755,7 @@ function renderQuickSearch(){
   if(!q){res.innerHTML='';return;}
   const matches=DATA.map((a,i)=>({a,i})).filter(({a})=>(a.nom+' '+a.prenom).toLowerCase().includes(q)||(a.fonctions||'').toLowerCase().includes(q)).slice(0,8);
   res.innerHTML=matches.map(({a,i})=>'<div onclick="closeQuickSearch();openAgent('+i+')" style="padding:12px 20px;cursor:pointer;display:flex;align-items:center;gap:12px;border-bottom:1px solid #f5f5f0" onmouseover="this.style.background=\'#fdf8f6\'" onmouseout="this.style.background=\'#fff\'">'+
-    '<div style="width:32px;height:32px;border-radius:50%;background:'+avatarColor(a.nom)+';display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700">'+inits(a)+'</div>'+
+    '<div style="width:32px;height:32px;border-radius:50%;background:'+avatarColor(a.nom)+';'+avBg(a)+'display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700">'+inits(a)+'</div>'+
     '<div><div style="font-weight:700;font-size:13px">'+a.nom+' '+a.prenom+'</div><div style="font-size:11px;color:#999">'+a.grade+(a.fonctions?' · '+a.fonctions:'')+'</div></div></div>').join('')
     ||'<div style="padding:16px 20px;color:#aaa;font-size:13px">Aucun résultat</div>';
 }
