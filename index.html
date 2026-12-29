@@ -327,7 +327,7 @@ body.dark .compliance-bar-bg,body.dark .dash-bar-wrap{background:#3a3a42}
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2c0 6-8 8-8 14a8 8 0 0 0 16 0C20 10 12 8 12 2z"/></svg>
   <h1>CIS Ruoms — Gestion du Personnel</h1>
   <span class="hbadge">SDIS 07</span>
-  <span class="hbadge" style="opacity:.7" title="Version de l'application">v3.6</span>
+  <span class="hbadge" style="opacity:.7" title="Version de l'application">v3.8</span>
   <span class="hbadge notif-btn" id="notifBell" onclick="toggleNotifRequest()" title="Notifications navigateur">
     🔔 <span id="notifCount">0</span>
   </span>
@@ -2910,50 +2910,85 @@ function renderAccueil(){
 // ── ORGANIGRAMME DES SERVICES ─────────────────────────────────
 // Pré-rempli à partir des fonctions connues au centre
 var SERVICES = [
-  {nom:'Chef de centre',resp:'Ltn COUTURIEUX Olivier',notes:''},
-  {nom:'Adjoint au chef de centre',resp:'Ltn THEODORE Frédéric',notes:''},
-  {nom:'Service des gardes & astreintes',resp:'Ltn THEODORE Frédéric',notes:'Astreintes : Yanis BAGGI (déc. 2026)'},
-  {nom:'Mécanique',resp:'SGT PROVEDEL Anthony',notes:''},
-  {nom:'Petit matériel',resp:'SGT HANOCQ Thomas / SCH PROVEDEL Anthony',notes:''},
-  {nom:'Habillement / EPI',resp:'SGT HANOCQ Thomas / SCH PROVEDEL Anthony',notes:'Reprise déc. 2026 (ex-ACHARD)'},
-  {nom:'Pharmacie',resp:'ADC TOULOUZE Julien / HAUTREUX Camille',notes:''},
-  {nom:'Sport',resp:'',notes:'À réattribuer (départ DE CASTRO)'},
-  {nom:'Référent bateau',resp:'',notes:'À réattribuer (départ DE CASTRO)'},
-  {nom:'Infrastructure',resp:'SCH NIVERT Florian',notes:''},
-  {nom:'Communication',resp:'',notes:'Non attribué (déc. 2026)'},
+  // Direction
+  {nom:'Chef de centre',pole:'Direction',resp:'Ltn COUTURIEUX Olivier',notes:''},
+  {nom:'Adjoint au chef de centre',pole:'Direction',resp:'Ltn THEODORE Frédéric',notes:''},
+  // Pôle opérationnel
+  {nom:'Gardes & astreintes',pole:'Opérationnel',resp:'Ltn THEODORE Frédéric · 1Cl HAON Laurine · BAGGI Yanis',notes:''},
+  {nom:'Formation',pole:'Opérationnel',resp:'À désigner',notes:'Suivi formation / présence · Filières COD 0, SAP, SR'},
+  {nom:'Sport',pole:'Opérationnel',resp:'À désigner',notes:''},
+  {nom:'Référent tablettes',pole:'Opérationnel',resp:'ADC TOULOUZE Julien',notes:''},
+  {nom:"Bouches & poteaux d'incendie",pole:'Opérationnel',resp:'À désigner',notes:''},
+  // Pôle logistique & technique
+  {nom:'Mécanique',pole:'Logistique & Technique',resp:'1Cl CASTEL Kevin',notes:''},
+  {nom:'Petits matériels',pole:'Logistique & Technique',resp:'SGT HANOCQ Thomas · SCH PROVEDEL Anthony',notes:''},
+  {nom:'Habillement',pole:'Logistique & Technique',resp:'SGT HANOCQ Thomas · SCH PROVEDEL Anthony',notes:''},
+  {nom:'Casernement',pole:'Logistique & Technique',resp:'ADC MOREL Ludovic',notes:''},
+  {nom:'Accueil · Pavoisement · Carburant',pole:'Logistique & Technique',resp:'À désigner',notes:''},
+  // Pôle soutien & administration
+  {nom:'SSSM',pole:'Soutien & Administration',resp:'Visite méd. : ISP TOULOUZE Stéphanie · Pharmacie : ADC TOULOUZE Julien · 1Cl HAUTREUX Camille',notes:''},
+  {nom:'Secrétariat',pole:'Soutien & Administration',resp:'À désigner',notes:''},
+  {nom:'CHSCT',pole:'Soutien & Administration',resp:'À désigner',notes:''},
+  {nom:'Communication',pole:'Soutien & Administration',resp:'À désigner',notes:'Créé nov. 2026 — rattaché au chef de centre'},
 ];
 function renderOrganigramme(){
   const el=document.getElementById('organigrammeContent');if(!el)return;
-  if(!SERVICES.length){el.innerHTML='<div class="rappel-empty">Aucun service défini.<br><span style="font-size:12px">Cliquez sur "+ Ajouter un service".</span></div>';return;}
-  let html='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">';
-  SERVICES.forEach((s,i)=>{
-    html+='<div class="dash-card" style="position:relative">'+
-      '<div style="font-size:14px;font-weight:700;color:#cc3300;margin-bottom:6px">'+s.nom+'</div>'+
-      '<div style="font-size:10px;color:#aaa;text-transform:uppercase;letter-spacing:.04em">Responsable</div>'+
-      '<div style="font-size:13px;font-weight:600;margin-bottom:6px">'+(s.resp||'<span style="color:#cc3300">⚠ Non attribué</span>')+'</div>'+
-      (s.notes?'<div style="font-size:11px;color:#777">'+s.notes+'</div>':'')+
-      '<div style="margin-top:8px;display:flex;gap:6px"><button class="btn btn-sm" onclick="editService('+i+')">✏</button><button class="btn btn-sm btn-danger" onclick="deleteService('+i+')">🗑</button></div>'+
-    '</div>';
+  if(!SERVICES.length){el.innerHTML='<div class="rappel-empty">Aucun service d\u00e9fini.<br><span style="font-size:12px">Cliquez sur "+ Ajouter un service".</span></div>';return;}
+  const POLES=['Direction','Op\u00e9rationnel','Logistique & Technique','Soutien & Administration'];
+  const poleColor={'Direction':'#cc3300','Op\u00e9rationnel':'#1a5fa8','Logistique & Technique':'#7a4500','Soutien & Administration':'#0a5a35'};
+  let html='';
+  // Pôles connus puis éventuels autres
+  const seen=new Set();
+  POLES.forEach(pole=>{
+    const items=SERVICES.filter(s=>(s.pole||'Autre')===pole);
+    if(!items.length)return;
+    items.forEach(s=>seen.add(s));
+    html+='<div style="margin-bottom:18px">';
+    html+='<div style="font-size:12px;font-weight:700;color:'+(poleColor[pole]||'#555')+';text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;border-bottom:2px solid '+(poleColor[pole]||'#555')+';padding-bottom:4px">'+pole+'</div>';
+    html+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">';
+    items.forEach(s=>{
+      const i=SERVICES.indexOf(s);
+      const nonAttr=!s.resp||/à d\u00e9signer/i.test(s.resp);
+      html+='<div class="dash-card">'+
+        '<div style="font-size:14px;font-weight:700;color:'+(poleColor[pole]||'#cc3300')+';margin-bottom:6px">'+s.nom+'</div>'+
+        '<div style="font-size:10px;color:#aaa;text-transform:uppercase;letter-spacing:.04em">Responsable</div>'+
+        '<div style="font-size:13px;font-weight:600;margin-bottom:6px">'+(nonAttr?'<span style="color:#cc3300">\u26a0 \u00c0 d\u00e9signer</span>':s.resp)+'</div>'+
+        (s.notes?'<div style="font-size:11px;color:#777">'+s.notes+'</div>':'')+
+        '<div style="margin-top:8px;display:flex;gap:6px"><button class="btn btn-sm" onclick="editService('+i+')">\u270f</button><button class="btn btn-sm btn-danger" onclick="deleteService('+i+')">\U0001f5d1</button></div>'+
+      '</div>';
+    });
+    html+='</div></div>';
   });
-  html+='</div>';
+  // Services sans pôle reconnu
+  const autres=SERVICES.filter(s=>!seen.has(s));
+  if(autres.length){
+    html+='<div style="margin-bottom:18px"><div style="font-size:12px;font-weight:700;color:#555;text-transform:uppercase;margin-bottom:8px;border-bottom:2px solid #555;padding-bottom:4px">Autres</div>';
+    html+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">';
+    autres.forEach(s=>{const i=SERVICES.indexOf(s);html+='<div class="dash-card"><div style="font-size:14px;font-weight:700;color:#cc3300;margin-bottom:6px">'+s.nom+'</div><div style="font-size:13px;font-weight:600">'+(s.resp||'<span style="color:#cc3300">\u26a0 \u00c0 d\u00e9signer</span>')+'</div>'+(s.notes?'<div style="font-size:11px;color:#777;margin-top:4px">'+s.notes+'</div>':'')+'<div style="margin-top:8px;display:flex;gap:6px"><button class="btn btn-sm" onclick="editService('+i+')">\u270f</button><button class="btn btn-sm btn-danger" onclick="deleteService('+i+')">\U0001f5d1</button></div></div>';});
+    html+='</div></div>';
+  }
   el.innerHTML=html;
 }
-function openNewService(){SERVICES.push({nom:'Nouveau service',resp:'',notes:''});editService(SERVICES.length-1);}
+function openNewService(){SERVICES.push({nom:'Nouveau service',pole:'Opérationnel',resp:'',notes:''});editService(SERVICES.length-1);}
 function editService(i){
   const s=SERVICES[i];
-  let html='<div class="drawer-hdr"><h2>🗂 '+s.nom+'</h2><button class="x-btn" onclick="closeOverlay();renderOrganigramme()">×</button></div>';
+  const poles=['Direction','Op\u00e9rationnel','Logistique & Technique','Soutien & Administration'];
+  const popts=poles.map(p=>'<option'+((s.pole||'')===p?' selected':'')+'>'+p+'</option>').join('');
+  let html='<div class="drawer-hdr"><h2>\U0001f5c2 '+s.nom+'</h2><button class="x-btn" onclick="closeOverlay();renderOrganigramme()">\u00d7</button></div>';
   html+='<div class="edit-form"><div class="form-section"><div class="ig">';
   html+='<div style="grid-column:span 2"><label>Nom du service</label><input id="snom" value="'+(s.nom||'').replace(/"/g,'&quot;')+'"></div>';
+  html+='<div style="grid-column:span 2"><label>P\u00f4le</label><select id="spole">'+popts+'</select></div>';
   html+='<div style="grid-column:span 2"><label>Responsable(s)</label><input id="sresp" value="'+(s.resp||'').replace(/"/g,'&quot;')+'"></div>';
   html+='<div style="grid-column:span 2"><label>Notes</label><input id="snotes" value="'+(s.notes||'').replace(/"/g,'&quot;')+'"></div>';
   html+='</div></div>';
-  html+='<div class="btn-row"><button class="btn btn-primary" onclick="saveService('+i+')">💾 Enregistrer</button><button class="btn" onclick="closeOverlay();renderOrganigramme()">Annuler</button></div></div>';
+  html+='<div class="btn-row"><button class="btn btn-primary" onclick="saveService('+i+')">\U0001f4be Enregistrer</button><button class="btn" onclick="closeOverlay();renderOrganigramme()">Annuler</button></div></div>';
   document.getElementById('drawer').innerHTML=html;
   document.getElementById('overlay').classList.add('open');
 }
 function saveService(i){
   const s=SERVICES[i];
   s.nom=document.getElementById('snom').value.trim();
+  s.pole=document.getElementById('spole').value;
   s.resp=document.getElementById('sresp').value.trim();
   s.notes=document.getElementById('snotes').value.trim();
   DIRTY.full=true;addLog('Organigramme : service "'+s.nom+'" modifié');
@@ -2966,14 +3001,48 @@ function deleteService(i){
 }
 function printOrganigramme(){
   const w=window.open('','_blank');
-  const rows=SERVICES.map(s=>'<tr style="border-bottom:1px solid #eee"><td style="padding:8px 10px;font-weight:700">'+s.nom+'</td><td style="padding:8px 10px">'+(s.resp||'—')+'</td><td style="padding:8px 10px;font-size:11px;color:#666">'+(s.notes||'')+'</td></tr>').join('');
-  w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Organigramme — CIS Ruoms</title></head>'+
-  '<body style="font-family:system-ui,sans-serif;padding:25px;color:#1a1a1a;max-width:800px;margin:0 auto">'+
-  '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #cc3300;padding-bottom:10px;margin-bottom:16px">'+
-  '<h1 style="margin:0;font-size:18px">🗂 Organigramme des services — CIS Ruoms</h1>'+
-  '<div style="font-size:11px;color:#888;text-align:right">SDIS 07<br>Édité le '+TODAY.toLocaleDateString('fr-FR')+'</div></div>'+
-  '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#f5f5f0"><th style="text-align:left;padding:8px 10px;font-size:10px;color:#888">SERVICE</th><th style="text-align:left;padding:8px 10px;font-size:10px;color:#888">RESPONSABLE(S)</th><th style="text-align:left;padding:8px 10px;font-size:10px;color:#888">NOTES</th></tr></thead><tbody>'+rows+'</tbody></table>'+
-  '<script>window.onload=()=>window.print();<\/script></body></html>');
+  const poleColor={'Op\u00e9rationnel':'#1a5fa8','Logistique & Technique':'#7a4500','Soutien & Administration':'#0a5a35'};
+  const chef=SERVICES.find(s=>/^chef de centre/i.test(s.nom));
+  const adjoint=SERVICES.find(s=>/adjoint/i.test(s.nom));
+
+  function topBox(titre,resp){
+    return '<div style="border:2px solid #cc3300;border-radius:10px;padding:8px 16px;background:#fff;text-align:center;min-width:220px;-webkit-print-color-adjust:exact;print-color-adjust:exact">'+
+      '<div style="font-size:12px;font-weight:700;color:#cc3300">'+titre+'</div>'+
+      '<div style="font-size:13px;font-weight:600;margin-top:2px">'+(resp||'\u2014')+'</div></div>';
+  }
+  function svcBox(s,color){
+    const nonAttr=!s.resp||/à d\u00e9signer/i.test(s.resp);
+    return '<div style="border:1px solid '+color+';border-left:4px solid '+color+';border-radius:6px;padding:7px 10px;background:#fff;margin-bottom:8px;-webkit-print-color-adjust:exact;print-color-adjust:exact">'+
+      '<div style="font-size:11px;font-weight:700;color:'+color+';text-transform:uppercase">'+s.nom+'</div>'+
+      '<div style="font-size:11px;font-weight:600;margin-top:2px">'+(nonAttr?'<span style="color:#cc3300">\u26a0 \u00c0 d\u00e9signer</span>':s.resp)+'</div>'+
+      (s.notes?'<div style="font-size:9px;color:#888;margin-top:2px">'+s.notes+'</div>':'')+'</div>';
+  }
+
+  let top='<div style="display:flex;flex-direction:column;align-items:center;margin-bottom:10px">'+
+    topBox('CHEF DE CENTRE',chef?chef.resp:'')+
+    '<div style="width:2px;height:16px;background:#cc3300"></div>'+
+    topBox('ADJOINT AU CHEF DE CENTRE',adjoint?adjoint.resp:'')+
+    '<div style="width:2px;height:16px;background:#999"></div>'+
+    '<div style="width:90%;height:2px;background:#999"></div></div>';
+
+  // 3 colonnes de pôles
+  let cols='<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;align-items:start">';
+  ['Op\u00e9rationnel','Logistique & Technique','Soutien & Administration'].forEach(pole=>{
+    const color=poleColor[pole];
+    const items=SERVICES.filter(s=>(s.pole||'')===pole);
+    cols+='<div><div style="background:'+color+';color:#fff;text-align:center;font-size:11px;font-weight:700;text-transform:uppercase;padding:6px;border-radius:6px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact">P\u00f4le '+pole+'</div>'+
+      items.map(s=>svcBox(s,color)).join('')+'</div>';
+  });
+  cols+='</div>';
+
+  w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Organigramme \u2014 CIS Ruoms</title>'+
+  '<style>@media print{@page{size:landscape;margin:10mm}}</style></head>'+
+  '<body style="font-family:system-ui,sans-serif;padding:20px;color:#1a1a1a">'+
+  '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #cc3300;padding-bottom:8px;margin-bottom:16px">'+
+  '<h1 style="margin:0;font-size:17px">\U0001f525 Organigramme \u2014 CIS Ruoms</h1>'+
+  '<div style="font-size:11px;color:#888;text-align:right">SDIS 07 \u00b7 29 route de Pradons, 07120 Ruoms<br>Mise \u00e0 jour '+TODAY.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+'</div></div>'+
+  top+cols+
+  '<script>window.onload=()=>setTimeout(()=>window.print(),300);<\/script></body></html>');
   w.document.close();
 }
 
