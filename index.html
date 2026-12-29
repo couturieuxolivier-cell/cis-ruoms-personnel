@@ -327,7 +327,7 @@ body.dark .compliance-bar-bg,body.dark .dash-bar-wrap{background:#3a3a42}
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2c0 6-8 8-8 14a8 8 0 0 0 16 0C20 10 12 8 12 2z"/></svg>
   <h1>CIS Ruoms — Gestion du Personnel</h1>
   <span class="hbadge">SDIS 07</span>
-  <span class="hbadge" style="opacity:.7" title="Version de l'application">v3.5</span>
+  <span class="hbadge" style="opacity:.7" title="Version de l'application">v3.6</span>
   <span class="hbadge notif-btn" id="notifBell" onclick="toggleNotifRequest()" title="Notifications navigateur">
     🔔 <span id="notifCount">0</span>
   </span>
@@ -2910,14 +2910,17 @@ function renderAccueil(){
 // ── ORGANIGRAMME DES SERVICES ─────────────────────────────────
 // Pré-rempli à partir des fonctions connues au centre
 var SERVICES = [
-  {nom:'Mécanique',resp:'PROVEDEL Anthony',notes:''},
-  {nom:'Pharmacie',resp:'TOULOUZE Julien / HAUTREUX Camille',notes:''},
-  {nom:'Sport',resp:'DE CASTRO Romain',notes:''},
-  {nom:'Référent bateau',resp:'DE CASTRO Romain',notes:''},
-  {nom:'Petits matériels',resp:'HANOCK Thomas',notes:''},
-  {nom:'Service des gardes / astreintes',resp:'',notes:''},
-  {nom:'Habillement / EPI',resp:'',notes:''},
-  {nom:'Infrastructure',resp:'NIVERT Florian',notes:''},
+  {nom:'Chef de centre',resp:'Ltn COUTURIEUX Olivier',notes:''},
+  {nom:'Adjoint au chef de centre',resp:'Ltn THEODORE Frédéric',notes:''},
+  {nom:'Service des gardes & astreintes',resp:'Ltn THEODORE Frédéric',notes:'Astreintes : Yanis BAGGI (déc. 2026)'},
+  {nom:'Mécanique',resp:'SGT PROVEDEL Anthony',notes:''},
+  {nom:'Petit matériel',resp:'SGT HANOCQ Thomas / SCH PROVEDEL Anthony',notes:''},
+  {nom:'Habillement / EPI',resp:'SGT HANOCQ Thomas / SCH PROVEDEL Anthony',notes:'Reprise déc. 2026 (ex-ACHARD)'},
+  {nom:'Pharmacie',resp:'ADC TOULOUZE Julien / HAUTREUX Camille',notes:''},
+  {nom:'Sport',resp:'',notes:'À réattribuer (départ DE CASTRO)'},
+  {nom:'Référent bateau',resp:'',notes:'À réattribuer (départ DE CASTRO)'},
+  {nom:'Infrastructure',resp:'SCH NIVERT Florian',notes:''},
+  {nom:'Communication',resp:'',notes:'Non attribué (déc. 2026)'},
 ];
 function renderOrganigramme(){
   const el=document.getElementById('organigrammeContent');if(!el)return;
