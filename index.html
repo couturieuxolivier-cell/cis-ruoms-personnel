@@ -258,6 +258,9 @@ tbody tr.row-alert td:first-child{border-left:3px solid #cc3300}
   .pin-box{width:290px;padding:2rem 1.5rem}
 }
 
+/* ── ACCUEIL ── */
+@media(max-width:768px){.accueil-cols{grid-template-columns:1fr!important}}
+
 /* ── MODE SOMBRE ── */
 body.dark{background:#1a1a1e;color:#e8e8e4}
 body.dark .stat,body.dark table,body.dark .team-card,body.dark .alert-row,body.dark .rappel-card,body.dark .dash-card,body.dark .rappel-toolbar,body.dark .cal-day,body.dark .drawer,body.dark .settings-panel,body.dark .pin-box{background:#26262c;border-color:#3a3a42;color:#e8e8e4}
@@ -324,7 +327,7 @@ body.dark .compliance-bar-bg,body.dark .dash-bar-wrap{background:#3a3a42}
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2c0 6-8 8-8 14a8 8 0 0 0 16 0C20 10 12 8 12 2z"/></svg>
   <h1>CIS Ruoms — Gestion du Personnel</h1>
   <span class="hbadge">SDIS 07</span>
-  <span class="hbadge" style="opacity:.7" title="Version de l'application">v3.4</span>
+  <span class="hbadge" style="opacity:.7" title="Version de l'application">v3.5</span>
   <span class="hbadge notif-btn" id="notifBell" onclick="toggleNotifRequest()" title="Notifications navigateur">
     🔔 <span id="notifCount">0</span>
   </span>
@@ -335,6 +338,9 @@ body.dark .compliance-bar-bg,body.dark .dash-bar-wrap{background:#3a3a42}
 </header>
 
 <div class="container">
+  <!-- ACCUEIL -->
+  <div id="panel-accueil" class="panel active"><div id="accueilContent"></div></div>
+
   <!-- Bannière alertes du jour -->
   <div class="top-banner danger hidden" id="tomorrowBanner">
     <div class="banner-icon">⚡</div>
@@ -355,7 +361,8 @@ body.dark .compliance-bar-bg,body.dark .dash-bar-wrap{background:#3a3a42}
   </div>
 
   <div class="tabs">
-    <button class="tab active" data-tab="liste" onclick="showTab('liste')">👥 Liste agents</button>
+    <button class="tab active" data-tab="accueil" onclick="showTab('accueil')">🏠 Accueil</button>
+    <button class="tab" data-tab="liste" onclick="showTab('liste')">👥 Liste agents</button>
     <button class="tab" data-tab="rappels" onclick="showTab('rappels')">🔔 Rappels<span class="tab-badge" id="badge-rappels" style="display:none">0</span></button>
     <button class="tab" data-tab="gardes" onclick="showTab('gardes')">🗓 Planning gardes</button>
     <button class="tab" data-tab="equipes" onclick="showTab('equipes')">🔴 Équipes</button>
@@ -364,11 +371,13 @@ body.dark .compliance-bar-bg,body.dark .dash-bar-wrap{background:#3a3a42}
     <button class="tab" data-tab="calendrier" onclick="showTab('calendrier')">📅 Calendrier</button>
     <button class="tab" data-tab="vehicules" onclick="showTab('vehicules')">🚒 Véhicules<span class="tab-badge orange" id="badge-vehicules" style="display:none">0</span></button>
     <button class="tab" data-tab="recrues" onclick="showTab('recrues')">🆕 Nouvelles recrues<span class="tab-badge" id="badge-recrues" style="display:none">0</span></button>
+    <button class="tab" data-tab="organigramme" onclick="showTab('organigramme')">🗂 Organigramme</button>
+    <button class="tab" data-tab="maincourante" onclick="showTab('maincourante')">📓 Main courante</button>
     <button class="tab" data-tab="tableau" onclick="showTab('tableau')">📊 Tableau de bord</button>
   </div>
 
   <!-- LISTE -->
-  <div id="panel-liste" class="panel active">
+  <div id="panel-liste" class="panel">
     <div class="toolbar">
       <input type="text" id="srch" placeholder="🔍 Rechercher…" oninput="applyFilters()">
       <select id="feq" onchange="applyFilters()">
@@ -510,6 +519,26 @@ body.dark .compliance-bar-bg,body.dark .dash-bar-wrap{background:#3a3a42}
     </div>
     <div id="qualifHolders"></div>
     <div id="qualifMatrice"></div>
+  </div>
+
+  <!-- ORGANIGRAMME -->
+  <div id="panel-organigramme" class="panel">
+    <div class="rappel-toolbar">
+      <div class="rappel-toolbar-title">🗂 Organigramme des services du centre</div>
+      <button class="btn btn-sm btn-primary" onclick="openNewService()">+ Ajouter un service</button>
+      <button class="btn btn-sm" onclick="printOrganigramme()">🖨 Imprimer</button>
+    </div>
+    <div id="organigrammeContent"></div>
+  </div>
+
+  <!-- MAIN COURANTE -->
+  <div id="panel-maincourante" class="panel">
+    <div class="rappel-toolbar">
+      <div class="rappel-toolbar-title">📓 Main courante — cahier du centre</div>
+      <button class="btn btn-sm btn-primary" onclick="addMainCourante()">+ Nouvelle entrée</button>
+      <button class="btn btn-sm" onclick="printMainCourante()">🖨 Imprimer</button>
+    </div>
+    <div id="mcContent"></div>
   </div>
 
   <!-- TABLEAU DE BORD -->
@@ -1717,6 +1746,12 @@ function showTab(name){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   document.getElementById('panel-'+name).classList.add('active');
+  // Masquer les stats globales et la bannière sur l'accueil (il a sa propre synthèse)
+  const statsEl=document.querySelector('.stats');
+  if(statsEl)statsEl.style.display=(name==='accueil')?'none':'';
+  if(name==='accueil')renderAccueil();
+  if(name==='organigramme')renderOrganigramme();
+  if(name==='maincourante')renderMainCourante();
   if(name==='equipes')renderTeams();
   if(name==='formations')renderAlerts();
   if(name==='rappels')renderRappels();
@@ -1732,7 +1767,7 @@ function showTab(name){
 var BIN_ID=null;
 var needSave=false;
 function setSyncStatus(s,m){const el=document.getElementById('syncStatus');if(!el)return;el.textContent=m;el.style.background={ok:'rgba(26,122,58,.5)',saving:'rgba(224,112,0,.5)',err:'rgba(204,51,0,.5)',loading:'rgba(255,255,255,.2)'}[s]||'rgba(255,255,255,.2)';}
-function serialise(){return{data:DATA.map(a=>{const o=Object.assign({},a);o.historique=a.historique||[];return o;}),teams:TEAMS,planning:PLANNING,vehicules:VEHICULES,log:LOG,qualifCatalog:QUALIF_CATALOG,recrues:RECRUES};}
+function serialise(){return{data:DATA.map(a=>{const o=Object.assign({},a);o.historique=a.historique||[];return o;}),teams:TEAMS,planning:PLANNING,vehicules:VEHICULES,log:LOG,qualifCatalog:QUALIF_CATALOG,recrues:RECRUES,services:SERVICES,mainCourante:MAIN_COURANTE};}
 function deserialise(obj){
   DATA=(obj.data||[]).map(a=>{if(!a.historique)a.historique=[];if(!a.dispo)a.dispo='dispo';if(!a.fdf)a.fdf=null;return a;});
   if(obj.teams)for(const k in obj.teams)TEAMS[k]=obj.teams[k];
@@ -1741,6 +1776,8 @@ function deserialise(obj){
   if(obj.log)LOG=obj.log;
   if(obj.qualifCatalog&&obj.qualifCatalog.length)QUALIF_CATALOG=obj.qualifCatalog;
   if(obj.recrues)RECRUES=obj.recrues;
+  if(obj.services)SERVICES=obj.services;
+  if(obj.mainCourante)MAIN_COURANTE=obj.mainCourante;
   // S'assurer que chaque agent a les champs attendus
   DATA.forEach(a=>{
     if(!a.qualifications)a.qualifications={};
@@ -1903,6 +1940,9 @@ async function cloudLoad(){
   renderBadges();
   checkTomorrowBanner();
   updateNotifStatus();
+  // Démarrer sur l'accueil
+  renderAccueil();
+  const statsEl=document.querySelector('.stats');if(statsEl)statsEl.style.display='none';
 })();
 
 // ── Rechargement automatique quand on revient sur l'onglet ────
@@ -2790,6 +2830,199 @@ function printFiche(i){
   fdate('Recyclage SAP',a.sap,SEUILS.sap)+fdate('Recyclage INC',a.inc,SEUILS.inc)+fdate('FDF',a.fdf,SEUILS.fdf)+fdate('Visite médicale',a.med,SEUILS.med)+frow('Aptitude',a.aptitude)+'</table>'+
   (a.contact?'<h3 style="color:#cc3300;font-size:13px;text-transform:uppercase;margin-top:20px">Contact d\'urgence</h3><table style="width:100%;border-collapse:collapse">'+frow('Personne',a.contact)+frow('Téléphone',a.ctTel)+'</table>':'')+
   (a.notes?'<h3 style="color:#cc3300;font-size:13px;text-transform:uppercase;margin-top:20px">Notes</h3><p style="font-size:13px;background:#f9f9f7;padding:12px;border-radius:6px">'+a.notes+'</p>':'')+
+  '<script>window.onload=()=>window.print();<\/script></body></html>');
+  w.document.close();
+}
+
+// ── ACCUEIL (synthèse) ────────────────────────────────────────
+function renderAccueil(){
+  const el=document.getElementById('accueilContent');if(!el)return;
+  const total=DATA.length;
+  const dispo=DATA.filter(a=>a.dispo==='dispo').length;
+  const indispo=DATA.filter(a=>['indispo','suspendu','conge'].includes(a.dispo)).length;
+  const rouges=DATA.filter(a=>getAlerts(a).some(x=>x.cls==='red')).length;
+  const all=getAllDeadlines(30);
+  const urgent=all.filter(d=>d.days>=0&&d.days<=7);
+  const recruesEnCours=(typeof RECRUES!=='undefined'?RECRUES.filter(r=>r.etape<8).length:0);
+
+  // Prochaine garde week-end planifiée
+  let prochaineGarde='—';
+  try{
+    const we=getWeekends(12).find(w=>{const p=PLANNING[weekendKey(w)];return p&&p.eq>0;});
+    if(we){const p=PLANNING[weekendKey(we)];prochaineGarde=we.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+' — Équipe '+p.eq;}
+  }catch(e){}
+
+  function tile(ic,val,lbl,color,tab){
+    return '<div onclick="showTab(\''+tab+'\')" style="background:#fff;border:1px solid #e5e5e0;border-radius:10px;padding:16px;cursor:pointer;transition:transform .15s;display:flex;align-items:center;gap:14px" onmouseover="this.style.transform=\'translateY(-2px)\'" onmouseout="this.style.transform=\'none\'">'+
+      '<div style="font-size:28px">'+ic+'</div>'+
+      '<div><div style="font-size:26px;font-weight:700;color:'+color+';line-height:1">'+val+'</div>'+
+      '<div style="font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.04em;margin-top:3px">'+lbl+'</div></div></div>';
+  }
+
+  let html='<div style="margin-bottom:8px;font-size:15px;font-weight:700;color:#cc3300">Bonjour — voici la situation du centre</div>';
+  html+='<div style="font-size:12px;color:#888;margin-bottom:16px">'+TODAY.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</div>';
+
+  // Tuiles cliquables
+  html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:20px">';
+  html+=tile('👥',dispo+'/'+total,'Agents disponibles','#1a7a3a','liste');
+  html+=tile('⚠️',rouges,'Alertes à traiter','#cc3300','formations');
+  html+=tile('🔔',urgent.length,'Échéances sous 7 j','#e07000','rappels');
+  html+=tile('🆕',recruesEnCours,'Recrues en cours','#1a5fa8','recrues');
+  html+='</div>';
+
+  // Deux colonnes : échéances imminentes + raccourcis
+  html+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" class="accueil-cols">';
+
+  // Échéances imminentes
+  html+='<div class="dash-card"><div class="dash-card-title">🔔 Échéances imminentes (30 j)</div>';
+  if(all.length){
+    html+=all.slice(0,8).map(d=>{
+      const col=d.days<0?'#cc3300':d.days<=7?'#e07000':'#1a5fa8';
+      const lbl=d.days<0?'échu':'J-'+d.days;
+      return '<div onclick="openAgent('+d.agentIndex+')" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f5f5f0;cursor:pointer;font-size:12px">'+
+        '<span style="min-width:52px;font-weight:700;color:'+col+'">'+lbl+'</span>'+
+        '<span style="flex:1"><strong>'+d.agent.nom+' '+d.agent.prenom[0]+'.</strong> — '+d.type+'</span>'+
+        '<span style="color:#aaa">'+fmt(d.nextDate)+'</span></div>';
+    }).join('');
+    if(all.length>8)html+='<div style="font-size:11px;color:#aaa;margin-top:6px;cursor:pointer" onclick="showTab(\'rappels\')">+ '+(all.length-8)+' autres — voir tous les rappels</div>';
+  }else html+='<p style="font-size:12px;color:#1a7a3a">✓ Aucune échéance dans les 30 prochains jours.</p>';
+  html+='</div>';
+
+  // Infos clés + prochaine garde
+  html+='<div class="dash-card"><div class="dash-card-title">📌 En bref</div>';
+  html+='<div class="dash-row"><div class="dash-label">Prochaine garde WE planifiée</div><div class="dash-val">'+prochaineGarde+'</div></div>';
+  html+='<div class="dash-row"><div class="dash-label">Agents indisponibles</div><div class="dash-val" style="color:#e07000">'+indispo+'</div></div>';
+  const vmRetard=DATA.filter(a=>a.med&&monthsAgo(a.med)>SEUILS.med).length;
+  html+='<div class="dash-row"><div class="dash-label">Visites médicales dépassées</div><div class="dash-val" style="color:#cc3300">'+vmRetard+'</div></div>';
+  // Véhicules en alerte
+  let vehAlert=0;try{vehAlert=VEHICULES.filter(v=>{const c1=v.ct?daysUntil(v.ct):null;const c2=v.revision?daysUntil(v.revision):null;return(c1!==null&&c1<60)||(c2!==null&&c2<60);}).length;}catch(e){}
+  html+='<div class="dash-row"><div class="dash-label">Véhicules à contrôler bientôt</div><div class="dash-val" style="color:'+(vehAlert?'#e07000':'#1a7a3a')+'">'+vehAlert+'</div></div>';
+  html+='<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">';
+  html+='<button class="btn btn-sm btn-primary" onclick="openNew()">+ Agent</button>';
+  html+='<button class="btn btn-sm" onclick="showTab(\'gardes\')">🗓 Planning</button>';
+  html+='<button class="btn btn-sm" onclick="exportBackupJSON()">💾 Sauvegarde</button>';
+  html+='</div></div>';
+
+  html+='</div>';
+  el.innerHTML=html;
+}
+
+// ── ORGANIGRAMME DES SERVICES ─────────────────────────────────
+// Pré-rempli à partir des fonctions connues au centre
+var SERVICES = [
+  {nom:'Mécanique',resp:'PROVEDEL Anthony',notes:''},
+  {nom:'Pharmacie',resp:'TOULOUZE Julien / HAUTREUX Camille',notes:''},
+  {nom:'Sport',resp:'DE CASTRO Romain',notes:''},
+  {nom:'Référent bateau',resp:'DE CASTRO Romain',notes:''},
+  {nom:'Petits matériels',resp:'HANOCK Thomas',notes:''},
+  {nom:'Service des gardes / astreintes',resp:'',notes:''},
+  {nom:'Habillement / EPI',resp:'',notes:''},
+  {nom:'Infrastructure',resp:'NIVERT Florian',notes:''},
+];
+function renderOrganigramme(){
+  const el=document.getElementById('organigrammeContent');if(!el)return;
+  if(!SERVICES.length){el.innerHTML='<div class="rappel-empty">Aucun service défini.<br><span style="font-size:12px">Cliquez sur "+ Ajouter un service".</span></div>';return;}
+  let html='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">';
+  SERVICES.forEach((s,i)=>{
+    html+='<div class="dash-card" style="position:relative">'+
+      '<div style="font-size:14px;font-weight:700;color:#cc3300;margin-bottom:6px">'+s.nom+'</div>'+
+      '<div style="font-size:10px;color:#aaa;text-transform:uppercase;letter-spacing:.04em">Responsable</div>'+
+      '<div style="font-size:13px;font-weight:600;margin-bottom:6px">'+(s.resp||'<span style="color:#cc3300">⚠ Non attribué</span>')+'</div>'+
+      (s.notes?'<div style="font-size:11px;color:#777">'+s.notes+'</div>':'')+
+      '<div style="margin-top:8px;display:flex;gap:6px"><button class="btn btn-sm" onclick="editService('+i+')">✏</button><button class="btn btn-sm btn-danger" onclick="deleteService('+i+')">🗑</button></div>'+
+    '</div>';
+  });
+  html+='</div>';
+  el.innerHTML=html;
+}
+function openNewService(){SERVICES.push({nom:'Nouveau service',resp:'',notes:''});editService(SERVICES.length-1);}
+function editService(i){
+  const s=SERVICES[i];
+  let html='<div class="drawer-hdr"><h2>🗂 '+s.nom+'</h2><button class="x-btn" onclick="closeOverlay();renderOrganigramme()">×</button></div>';
+  html+='<div class="edit-form"><div class="form-section"><div class="ig">';
+  html+='<div style="grid-column:span 2"><label>Nom du service</label><input id="snom" value="'+(s.nom||'').replace(/"/g,'&quot;')+'"></div>';
+  html+='<div style="grid-column:span 2"><label>Responsable(s)</label><input id="sresp" value="'+(s.resp||'').replace(/"/g,'&quot;')+'"></div>';
+  html+='<div style="grid-column:span 2"><label>Notes</label><input id="snotes" value="'+(s.notes||'').replace(/"/g,'&quot;')+'"></div>';
+  html+='</div></div>';
+  html+='<div class="btn-row"><button class="btn btn-primary" onclick="saveService('+i+')">💾 Enregistrer</button><button class="btn" onclick="closeOverlay();renderOrganigramme()">Annuler</button></div></div>';
+  document.getElementById('drawer').innerHTML=html;
+  document.getElementById('overlay').classList.add('open');
+}
+function saveService(i){
+  const s=SERVICES[i];
+  s.nom=document.getElementById('snom').value.trim();
+  s.resp=document.getElementById('sresp').value.trim();
+  s.notes=document.getElementById('snotes').value.trim();
+  DIRTY.full=true;addLog('Organigramme : service "'+s.nom+'" modifié');
+  cloudSave();closeOverlay();renderOrganigramme();
+  showToast('Service enregistré','success');
+}
+function deleteService(i){
+  if(!confirm('Supprimer le service "'+SERVICES[i].nom+'" ?'))return;
+  SERVICES.splice(i,1);DIRTY.full=true;cloudSave();renderOrganigramme();
+}
+function printOrganigramme(){
+  const w=window.open('','_blank');
+  const rows=SERVICES.map(s=>'<tr style="border-bottom:1px solid #eee"><td style="padding:8px 10px;font-weight:700">'+s.nom+'</td><td style="padding:8px 10px">'+(s.resp||'—')+'</td><td style="padding:8px 10px;font-size:11px;color:#666">'+(s.notes||'')+'</td></tr>').join('');
+  w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Organigramme — CIS Ruoms</title></head>'+
+  '<body style="font-family:system-ui,sans-serif;padding:25px;color:#1a1a1a;max-width:800px;margin:0 auto">'+
+  '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #cc3300;padding-bottom:10px;margin-bottom:16px">'+
+  '<h1 style="margin:0;font-size:18px">🗂 Organigramme des services — CIS Ruoms</h1>'+
+  '<div style="font-size:11px;color:#888;text-align:right">SDIS 07<br>Édité le '+TODAY.toLocaleDateString('fr-FR')+'</div></div>'+
+  '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#f5f5f0"><th style="text-align:left;padding:8px 10px;font-size:10px;color:#888">SERVICE</th><th style="text-align:left;padding:8px 10px;font-size:10px;color:#888">RESPONSABLE(S)</th><th style="text-align:left;padding:8px 10px;font-size:10px;color:#888">NOTES</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+  '<script>window.onload=()=>window.print();<\/script></body></html>');
+  w.document.close();
+}
+
+// ── MAIN COURANTE ─────────────────────────────────────────────
+// {date, qui, texte}
+var MAIN_COURANTE = [];
+function renderMainCourante(){
+  const el=document.getElementById('mcContent');if(!el)return;
+  if(!MAIN_COURANTE.length){el.innerHTML='<div class="rappel-empty">Aucune entrée dans la main courante.<br><span style="font-size:12px">Cliquez sur "+ Nouvelle entrée" pour consigner un événement du centre.</span></div>';return;}
+  let html='';
+  MAIN_COURANTE.slice().reverse().forEach((m,ri)=>{
+    const i=MAIN_COURANTE.length-1-ri;
+    html+='<div class="alert-row" style="border-left-color:#1a5fa8;cursor:default">'+
+      '<div style="flex:1"><div style="font-size:11px;color:#aaa;margin-bottom:3px">'+m.date+(m.qui?' · '+m.qui:'')+'</div>'+
+      '<div style="font-size:13px;white-space:pre-wrap">'+m.texte+'</div></div>'+
+      '<button class="btn btn-sm btn-danger" onclick="deleteMainCourante('+i+')">🗑</button>'+
+    '</div>';
+  });
+  el.innerHTML=html;
+}
+function addMainCourante(){
+  let html='<div class="drawer-hdr"><h2>📓 Nouvelle entrée</h2><button class="x-btn" onclick="closeOverlay();renderMainCourante()">×</button></div>';
+  html+='<div class="edit-form"><div class="form-section">';
+  html+='<label>Événement à consigner</label><textarea id="mctxt" rows="5" placeholder="Ex : Visite du chef de groupement, incident matériel, information importante…"></textarea>';
+  html+='</div>';
+  html+='<div class="btn-row"><button class="btn btn-primary" onclick="saveMainCourante()">💾 Enregistrer</button><button class="btn" onclick="closeOverlay();renderMainCourante()">Annuler</button></div></div>';
+  document.getElementById('drawer').innerHTML=html;
+  document.getElementById('overlay').classList.add('open');
+  setTimeout(()=>{const t=document.getElementById('mctxt');if(t)t.focus();},50);
+}
+function saveMainCourante(){
+  const txt=document.getElementById('mctxt').value.trim();
+  if(!txt){showToast('Saisissez un texte','error');return;}
+  ensureInitials();
+  MAIN_COURANTE.push({date:new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'}),qui:USER_INITIALS,texte:txt});
+  DIRTY.full=true;addLog('Main courante : nouvelle entrée');
+  cloudSave();closeOverlay();renderMainCourante();
+  showToast('Entrée ajoutée à la main courante','success');
+}
+function deleteMainCourante(i){
+  if(!confirm('Supprimer cette entrée de la main courante ?'))return;
+  MAIN_COURANTE.splice(i,1);DIRTY.full=true;cloudSave();renderMainCourante();
+}
+function printMainCourante(){
+  const w=window.open('','_blank');
+  const rows=MAIN_COURANTE.slice().reverse().map(m=>'<div style="break-inside:avoid;border-bottom:1px solid #eee;padding:8px 0"><div style="font-size:11px;color:#888">'+m.date+(m.qui?' · '+m.qui:'')+'</div><div style="font-size:13px;white-space:pre-wrap;margin-top:2px">'+m.texte+'</div></div>').join('');
+  w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Main courante — CIS Ruoms</title></head>'+
+  '<body style="font-family:system-ui,sans-serif;padding:25px;color:#1a1a1a;max-width:800px;margin:0 auto">'+
+  '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #cc3300;padding-bottom:10px;margin-bottom:16px">'+
+  '<h1 style="margin:0;font-size:18px">📓 Main courante — CIS Ruoms</h1>'+
+  '<div style="font-size:11px;color:#888;text-align:right">SDIS 07<br>Édité le '+TODAY.toLocaleDateString('fr-FR')+'</div></div>'+
+  (rows||'<p style="color:#888">Aucune entrée.</p>')+
   '<script>window.onload=()=>window.print();<\/script></body></html>');
   w.document.close();
 }
